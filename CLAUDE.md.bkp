@@ -1,0 +1,66 @@
+# CLAUDE.md
+
+Guidance for Claude Code when working in this repository.
+
+## Project
+
+ISDB (Internet Song Data Base), a CS50 final project: a Flask 1.1 app with Jinja templates, Bootstrap and SQLite.
+
+- `application.py`: app setup and all routes
+- `db_helpers.py`: all SQL
+- `helpers.py`: `apology`, `login_required`, `usd` and other utilities
+- `templates/`, `static/`: front end
+- `sinatra.db`: SQLite database, tracked in git
+
+## Setup and run (Windows PowerShell, from the repo root)
+
+Use **Python 3.8** (same as the Dockerfile). The pinned dependencies do not work on Python 3.14: `urllib3` fails on import, and `Werkzeug 1.0.1` uses `ast.Str`, which Python 3.12 removed.
+
+```powershell
+winget install astral-sh.uv      # once, then open a new terminal
+uv venv --python 3.8 .venv38
+uv pip install --python .venv38\Scripts\python.exe -r requirements.txt
+```
+
+```powershell
+$env:FLASK_APP = "application.py"   # required, Flask does not find application.py by itself
+$env:FLASK_DEBUG = "1"              # optional, local use only
+.venv38\Scripts\python.exe -m flask run
+```
+
+The app is served at http://127.0.0.1:5000. The existing `.venv` is Python 3.14 and cannot run the app.
+
+Docker:
+
+```powershell
+docker build -t sinatra_flask .     # docker-compose.yml has no build: entry
+docker compose up
+```
+
+## Tests
+
+There are no tests, and no test or lint configuration. `python -m unittest discover` runs 0 tests.
+
+To check routes without touching real data, copy the app, templates, static files and `sinatra.db` to a temporary directory and use Flask's `app.test_client()` there. Several routes write to the database, including the GET route `/like/<id>`.
+
+## Gotchas
+
+- **Database:** there is no schema or init script. `sinatra.db` is committed with data, including users and contact messages. Tables: `users`, `messages`, `artist`, `songs`.
+- **Database path:** `db_helpers.py` opens the relative path `sinatra.db`. Run from the repo root, or SQLite silently creates an empty database and queries fail with "no such table".
+- **Environment variables:** `API_KEY` is only read by `lookup()`, which no route calls. No `SECRET_KEY` is set.
+- **Sessions:** stored in a new temporary directory on each start, so a restart logs everyone out.
+- **Docker:** the image does not set `FLASK_APP` (only Compose does). There is no `.dockerignore`, so `.venv` and `.git` are copied into the image. Compose enables debug mode with port 5000 published, which exposes the Werkzeug debugger.
+- **Heroku:** `Procfile` is missing a colon; it should be `web: gunicorn application:app --preload`. Gunicorn does not run natively on Windows.
+
+## Known bugs and security problems (unfixed as of 2026-12-02)
+
+- Anyone can create an admin account by POSTing to `/register-admin`.
+- `login_required` is imported but never applied, so no route requires login.
+- `templates/register_admin.html` posts to `/register`, so the admin form always creates a regular user.
+- The delete link goes to `/songs/<id>/delete`, which returns 404. `delete_song` is registered at `/songs/<id>`, the same URL as `list_song_number`.
+- These return 500: `/logout` when not logged in, `/like/<id>` for a missing song, and an incomplete POST to `/register-admin`.
+- `db_helpers.py` shares one SQLite connection and cursor across all requests.
+
+## Verification status
+
+Dependency installation and the route behavior above were checked on Python 3.8.20 with Flask's test client. The `winget` step, a live `flask run` server and the Docker build have not been tested.
